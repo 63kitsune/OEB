@@ -77,4 +77,6 @@ Editable code is in `source/`. Builds and ZIPs are generated in `release/`, with
 
 Use only where permitted. Provided as is, without warranty; users are responsible for their use.
 
+for questions join our discord server https://discord.com/invite/WzNxMShdC4
+
 **Cheating during exams does not make you smarter; it makes you a cheater.**
