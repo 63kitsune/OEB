@@ -3,6 +3,7 @@ import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
+import { archiveFiles } from "./archive-files.mjs";
 import { validateBekCatalog } from "./source/seb/bek-catalog.js";
 
 const require = createRequire(import.meta.url);
@@ -78,18 +79,10 @@ for (const browser of browsers) {
 console.log(`Built release/chrome and release/firefox: ${originalBytes} -> ${minifiedBytes} bytes of JavaScript and CSS per release.`);
 
 // Archives contain manifest.json at their root, ready to extract and load.
-const packageMetadata = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-async function archiveFiles(directory, relative = "", files = {}) {
-  for (const entry of await readdir(join(directory, relative), { withFileTypes: true })) {
-    const path = join(relative, entry.name);
-    if (entry.isDirectory()) await archiveFiles(directory, path, files);
-    else files[path.replaceAll("\\", "/")] = new Uint8Array(await readFile(join(directory, path)));
-  }
-  return files;
-}
 for (const browser of browsers) {
   const files = await archiveFiles(join(output, browser));
-  const name = `OEB-${packageMetadata.version}-${browser}.zip`;
+  const { version } = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
+  const name = `OEB-${version}-${browser}.zip`;
   await writeFile(join(output, name), zipSync(files, { level: 9 }));
   console.log(`Packaged release/${name}`);
 }

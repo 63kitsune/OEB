@@ -2,7 +2,7 @@
 
 # OEB — Open Exam Browser
 
-**2.4.0** · Open `.seb` files and SEB launch links in Firefox or compatible Chromium browsers, with optional AI-powered Moodle autofill.
+**2.5.2** · Open `.seb` files and SEB launch links in Firefox or compatible Chromium browsers, with optional AI-powered Moodle autofill.
 
 Based on [UmmItKin/SebBypass](https://github.com/UmmItKin/SebBypass) and the archived [cycyrild/SebBypass](https://github.com/cycyrild/SebBypass).
 
@@ -73,6 +73,10 @@ npm ci
 npm run build
 ```
 
+The full build creates Chrome and Firefox release ZIPs plus `release/OEB-<version>-firefox-source.zip`.
+Run `npm run build:firefox-source` to create only the unminified Firefox ZIP.
+It preserves the original files from `source/`, uses `firefox.manifest.json` as the root `manifest.json`, omits the Chrome manifest, and includes the original `bek.json`.
+
 Editable code is in `source/`. Builds and ZIPs are generated in `release/`, with the correct browser manifests. Dependencies and generated builds are ignored by Git.
 
 Use only where permitted. Provided as is, without warranty; users are responsible for their use.
@@ -80,3 +84,7 @@ Use only where permitted. Provided as is, without warranty; users are responsibl
 for questions join our discord server https://discord.com/invite/WzNxMShdC4
 
 **Cheating during exams does not make you smarter; it makes you a cheater.**
+
+## Support OEB
+
+If you find OEB useful, you can support development on [PayPal](https://paypal.me/63kitsune) or [Ko-fi](https://ko-fi.com/63kitsune).

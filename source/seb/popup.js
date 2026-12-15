@@ -3,6 +3,8 @@ import { importSelectedFile } from "./file-import.js";
 
 import { bekSettingsForVersion } from "./bek-selection.js";
 
+document.querySelector(".releaseLabel").textContent = (globalThis.chrome ?? browser).runtime.getManifest().version;
+
 const importPage = new URL(location.href).searchParams;
 const standaloneImport = importPage.get("file") === "1";
 const importTarget = Number(importPage.get("target"));

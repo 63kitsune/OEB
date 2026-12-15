@@ -80,7 +80,7 @@ export function serializeSebConfiguration(xml) {
   return serializeSebJson(root);
 }
 
-function parsePlist(xml) {
+export function parsePlist(xml) {
   if (typeof xml !== "string") throw new TypeError("Expected plist XML as text.");
   const tokens = tokenize(xml.replace(/^\uFEFF/, ""));
   let position = 0;
@@ -123,7 +123,7 @@ function parsePlist(xml) {
 
     if (open.name === "dict") {
       if (open.selfClosing) return EMPTY_COLLECTION;
-      const dictionary = {};
+      const dictionary = Object.create(null);
       while (!isClosing(peek(), "dict")) {
         const keyOpening = take();
         const keyTag = parseTag(keyOpening);

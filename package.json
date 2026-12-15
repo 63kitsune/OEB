@@ -1,9 +1,10 @@
 {
   "name": "oeb",
-  "version": "2.5.0",
+  "version": "2.5.2",
   "private": true,
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs && node build-firefox-source.mjs",
+    "build:firefox-source": "node build-firefox-source.mjs"
   },
   "devDependencies": {
     "lightningcss": "1.31.1",

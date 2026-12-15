@@ -71,7 +71,9 @@ async function runAssistant(tab, url) {
 
     const results = applied.results || [];
     const filled = results.filter((item) => item.status === "filled").length;
-    const color = filled === ai.answers.length ? "#15803d" : "#b45309";
+    const skippedFields = results.reduce((sum, item) => sum + (item.skipped?.length || 0), 0);
+    const skipped = questions.length - ai.answers.length;
+    const color = filled === questions.length ? "#15803d" : "#b45309";
     await setBadge(tab.id, String(filled), color);
     return saveRun({
       ...current,
@@ -80,7 +82,7 @@ async function runAssistant(tab, url) {
       results,
       provider: ai.provider,
       attempts: ai.attempts,
-      message: `${filled}/${questions.length} questions filled using ${ai.provider}. Review before submitting.`
+      message: `${filled}/${questions.length} questions fully filled using ${ai.provider}.${skippedFields ? " Skipped fields: " + skippedFields + "." : ""}${skipped ? " Model skipped " + skipped + "." : ""} Review before submitting.`
     });
   } catch (error) {
     await setBadge(tab.id, "!", "#b91c1c");

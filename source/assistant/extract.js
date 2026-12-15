@@ -1,5 +1,16 @@
 // Moodle question extraction. Kept separate from application and provider code.
 globalThis.OEBAssistant ||= {};
+// Cloze radio and checkbox groups are siblings of Moodle's .subquestion spans.
+const clozeSelector = '.subquestion, .answer:has(input:is([type="radio"],[type="checkbox"])[name*="_sub"])';
+globalThis.OEBAssistant.questionNodes = () => [...document.querySelectorAll(
+  '.que, .formulation:not(.que .formulation):has(.qtext, .subquestion, input[name*="_sub"])'
+)];
+globalThis.OEBAssistant.clozeBlanks = root => [...root.querySelectorAll(clozeSelector)]
+  .filter(node => !node.parentElement.closest(clozeSelector));
+// Kprim and MTF both use one radio group per statement, with labels in the header.
+globalThis.OEBAssistant.statementRows = root => [...root.querySelectorAll(
+  '.qtype_mtf_row, .qtype_kprime_generaltable > tbody > tr:has(.kprimeresponsebutton input[type="radio"])'
+)];
 globalThis.OEBAssistant.extractQuestions = async function extractQuestions() {
   const MAX_IMAGES = 8;
   const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -83,21 +94,34 @@ globalThis.OEBAssistant.extractQuestions = async function extractQuestions() {
   };
 
   const questions = [];
-  const questionNodes = [...document.querySelectorAll('.que')];
+  const questionNodes = globalThis.OEBAssistant.questionNodes();
   for (let index = 0; index < questionNodes.length; index++) {
     const q = questionNodes[index];
     let type = ['multichoice', 'shortanswer', 'truefalse', 'essay', 'numerical', 'calculatedsimple', 'calculated', 'ordering', 'gapselect', 'ddwtos', 'ddmarker', 'multianswer', 'randomsamatch', 'match']
       .find(name => q.classList.contains(name)) || 'unknown';
     if (type === 'unknown' && q.querySelector('.ddarea img.dropbackground, .ddform input.choices')) type = 'ddmarker';
     if (type === 'unknown' && q.querySelector('.answer tr .text + .control select')) type = 'match';
+    if (type === 'unknown' && globalThis.OEBAssistant.clozeBlanks(q).length) type = 'multianswer';
+    if (q.querySelector('.qtext .drop') && q.querySelector('input.placeinput')) type = 'ddwtos';
+    const rows = globalThis.OEBAssistant.statementRows(q);
+    if (rows.length) type = 'mtf';
+    if (type === 'unknown' && q.querySelector('.answer textarea')) type = 'essay';
+    if (type === 'unknown' && q.querySelector('.answer select[name$="_unit"]')) type = 'numerical';
     // Moodle calls calculated multiple choice questions "calculatedmulti". Their controls and
     // expected answer format are the same as ordinary multiple choice questions.
     if (type === 'unknown' && q.querySelector('.answer input[type="radio"], .answer input[type="checkbox"]')) type = 'multichoice';
     if (type === 'unknown' && q.querySelector('.formulation input[type="text"]')) type = 'shortanswer';
     const item = {number: text(q.querySelector('.info .qno')) || String(index + 1), type};
     const qtext = q.querySelector('.formulation .qtext');
-    const formulation = q.querySelector('.formulation');
-    if (type === 'match' || type === 'randomsamatch') {
+    const formulation = q.matches('.formulation') ? q : q.querySelector('.formulation');
+    if (type === 'mtf') {
+      item.question = prompt(qtext);
+      item.blanks = rows.map(row => ({
+        prompt: prompt(row.querySelector('.optiontext')),
+        options: [...row.querySelectorAll('input[type="radio"]')].map(input =>
+          text(row.closest('table').tHead?.rows[0]?.cells[input.closest('td').cellIndex]))
+      }));
+    } else if (type === 'match' || type === 'randomsamatch') {
       item.question = prompt(qtext);
       item.blanks = [...q.querySelectorAll('.answer tr')].map(row => ({
         prompt: prompt(row.querySelector('.text')),
@@ -120,9 +144,11 @@ globalThis.OEBAssistant.extractQuestions = async function extractQuestions() {
         type: 'select', options: selectOptions(select)
       }));
     } else if (type === 'ddwtos') {
-      item.question = prompt(qtext, '.drop');
+      const template = qtext.cloneNode(true);
+      template.querySelectorAll('.draghome.placed').forEach(el => el.remove());
+      item.question = prompt(template, '.drop');
       const groups = {};
-      q.querySelectorAll('.answercontainer .draghome:not(.dragplaceholder)').forEach(choice => {
+      [...q.querySelectorAll('.answercontainer .draghome'), ...q.querySelectorAll('.qtext .draghome.placed')].forEach(choice => {
         const group = choiceGroup(choice);
         if (!group) return;
         groups[group] ||= [];
@@ -145,11 +171,19 @@ globalThis.OEBAssistant.extractQuestions = async function extractQuestions() {
         };
       });
     } else if (type === 'multianswer') {
-      item.question = prompt(formulation, '.subquestion');
-      item.blanks = [...q.querySelectorAll('.formulation .subquestion')].map(sub => {
+      const clone = formulation.cloneNode(true);
+      clone.querySelectorAll('.im-controls').forEach(el => el.remove());
+      item.blanks = globalThis.OEBAssistant.clozeBlanks(clone).map((sub, index) => {
         const select = sub.querySelector('select');
-        return select ? {type: 'select', options: selectOptions(select)} : {type: 'text'};
+        const choices = [...sub.querySelectorAll('input[type="radio"], input[type="checkbox"]')]
+          .filter(input => input.value !== '-1');
+        const blank = select ? {type: 'select', options: selectOptions(select)}
+          : choices.length ? {type: choices[0].type, options: choices.map(input => choiceLabel(q, input))}
+          : {type: 'text'};
+        sub.replaceWith(document.createTextNode(' [answer ' + (index + 1) + '] '));
+        return blank;
       });
+      item.question = prompt(clone);
     } else {
       if (qtext) item.question = prompt(qtext, 'input[type="text"], textarea, select');
       else {
@@ -163,7 +197,9 @@ globalThis.OEBAssistant.extractQuestions = async function extractQuestions() {
       const fields = q.querySelectorAll('.formulation input[type="text"], .formulation textarea');
       if (fields.length > 1) item.blanks = [...fields].map(() => ({type: 'text'}));
       const selects = [...q.querySelectorAll('.formulation select')];
-      if (selects.length) item.blanks = selects.map(select => ({type: 'select', options: selectOptions(select)}));
+      if (fields.length === 1 && selects.length === 1 && selects[0].name.endsWith('_unit')) {
+        item.units = selectOptions(selects[0]);
+      } else if (selects.length) item.blanks = selects.map(select => ({type: 'select', options: selectOptions(select)}));
     }
 
     const images = await captureQuestionImages(q, item.number);

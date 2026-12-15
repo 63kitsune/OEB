@@ -206,7 +206,7 @@ function createProviderRow(account, index) {
     showProviderStatus("Provider type changed. Save providers before running AI autofill.");
   });
 
-  const labelInput = textInput(account.label, "Optional name, e.g. Personal Gemini", (value) => {
+  const labelInput = textInput(account.label, "e.g. Personal Gemini", (value) => {
     account.label = value;
     title.textContent = `${index + 1}. ${providerDisplayName(account)}`;
     markProvidersDirty();
@@ -238,8 +238,16 @@ function createProviderRow(account, index) {
     updateImageSupport();
     markProvidersDirty();
   });
-  modelInput.setAttribute("list", modelListId);
-  const modelList = document.createElement("datalist");
+  modelInput.autocomplete = "off";
+  modelInput.setAttribute("role", "combobox");
+  modelInput.setAttribute("aria-autocomplete", "list");
+  modelInput.setAttribute("aria-controls", modelListId);
+  modelInput.setAttribute("aria-expanded", "false");
+  const modelList = document.createElement("div");
+  modelList.className = "modelResults";
+  modelList.hidden = true;
+  modelList.setAttribute("role", "listbox");
+  modelList.setAttribute("aria-label", "Available models");
   modelList.id = modelListId;
 
   grid.append(
@@ -265,41 +273,145 @@ function createProviderRow(account, index) {
   loadButton.textContent = "Load models";
   const modelStatus = document.createElement("small");
   modelStatus.className = "providerStatus";
-  loadButton.addEventListener("click", async () => {
+  modelStatus.setAttribute("role", "status");
+  let active = -1;
+  let revision = 0;
+  let open = false;
+
+  function closeList() {
+    open = false;
+    active = -1;
+    modelList.hidden = true;
+    modelInput.setAttribute("aria-expanded", "false");
+    modelInput.removeAttribute("aria-activedescendant");
+    modelStatus.textContent = "";
+  }
+
+  function showModels(query) {
+    active = -1;
+    modelInput.removeAttribute("aria-activedescendant");
+    const matches = loadedModels.filter(model => model.id.toLowerCase().includes(query.trim().toLowerCase()));
+    modelList.replaceChildren(...matches.map((model, index) => {
+      const option = document.createElement("div");
+      option.id = modelListId + "-" + index;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(model.id === account.model));
+      const name = document.createElement("span");
+      name.textContent = model.id;
+      const badge = document.createElement("small");
+      badge.textContent = model.supportsImages === true ? "Images" : model.supportsImages === false ? "Text only" : "Unknown";
+      option.append(name, badge);
+      option.addEventListener("mousedown", event => event.preventDefault());
+      option.addEventListener("click", () => {
+        modelInput.value = model.id;
+        modelInput.dispatchEvent(new Event("input"));
+        closeList();
+        modelInput.focus();
+        modelInput.select();
+      });
+      return option;
+    }));
+    modelList.scrollTop = 0;
+    modelList.hidden = !matches.length;
+    modelInput.setAttribute("aria-expanded", String(!modelList.hidden));
+    modelStatus.textContent = matches.length ? matches.length + " available" :
+      loadedModels.length ? "No matches. You can enter a model ID manually." : "No models returned. Enter a model ID manually.";
+  }
+
+  async function browseModels(query = "", refresh = false) {
+    open = true;
+    if (loadedModels.length && !refresh) return showModels(query);
+    if (loadButton.disabled) return;
+    const request = revision;
+    const initialValue = modelInput.value;
     loadButton.disabled = true;
-    modelStatus.textContent = "Loading…";
+    modelStatus.textContent = "Loading models…";
     try {
-      loadedModels = await fetchProviderModels(account);
-      modelList.replaceChildren(...loadedModels.map((model) => {
-        const capability = model.supportsImages === true ? "images" : model.supportsImages === false ? "text only" : "image support unknown";
-        const option = new Option(`${model.id} — ${capability}`, model.id);
-        option.label = `${model.id} — ${capability}`;
-        return option;
-      }));
-      if (!account.model && loadedModels.length) {
-        account.model = loadedModels.some((model) => model.id === definition.modelPlaceholder)
-          ? definition.modelPlaceholder
-          : loadedModels[0].id;
-        modelInput.value = account.model;
-        markProvidersDirty();
-      }
+      const models = await fetchProviderModels(account);
+      if (request !== revision) return;
+      loadedModels = models;
+      loadButton.textContent = "Refresh";
       updateImageSupport();
-      modelStatus.textContent = loadedModels.length ? `${loadedModels.length} models available. Image capability is shown beside each model.` : "No models returned; enter one manually.";
+      if (open) showModels(modelInput.value === initialValue ? query : modelInput.value);
     } catch (error) {
-      modelStatus.textContent = `Could not load models: ${error.message}`;
+      if (request === revision && open) modelStatus.textContent = error.message;
     } finally {
+      if (request === revision) loadButton.disabled = false;
+    }
+  }
+
+  for (const input of grid.querySelectorAll('input[type="password"], input[type="url"]')) {
+    input.addEventListener("input", () => {
+      revision++;
+      loadedModels = [];
       loadButton.disabled = false;
-      controls();
+      loadButton.textContent = "Load models";
+      closeList();
+      updateImageSupport();
+    });
+  }
+
+  modelInput.addEventListener("click", () => {
+    if (!open) {
+      modelInput.select();
+      browseModels();
     }
   });
-  modelWrap.append(modelInput, loadButton);
-  const modelControl = document.createElement("div");
-  modelControl.append(modelWrap, imageSupport);
-  const modelField = field("Model", modelControl);
-  modelField.classList.add("modelField");
+  modelInput.addEventListener("input", () => browseModels(modelInput.value));
+  modelInput.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      closeList();
+    } else if (event.key === "Enter" && active >= 0) {
+      event.preventDefault();
+      modelList.children[active].click();
+    } else if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      if (!open) browseModels();
+      if (modelList.hidden) return;
+      const options = modelList.children;
+      options[active]?.classList.remove("active");
+      active = event.key === "ArrowDown" ? (active + 1) % options.length :
+        active <= 0 ? options.length - 1 : active - 1;
+      options[active].classList.add("active");
+      modelInput.setAttribute("aria-activedescendant", options[active].id);
+      options[active].scrollIntoView({ block: "nearest" });
+    }
+  });
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "secondary modelToggle";
+  toggle.textContent = "⌄";
+  toggle.setAttribute("aria-label", "Toggle model list");
+  toggle.addEventListener("click", () => {
+    modelInput.focus();
+    if (open) closeList();
+    else {
+      modelInput.select();
+      browseModels();
+    }
+  });
+  loadButton.addEventListener("click", () => {
+    modelInput.focus();
+    modelInput.select();
+    browseModels("", true);
+  });
+  modelWrap.append(modelInput, toggle, loadButton);
+  const modelField = document.createElement("div");
+  modelField.className = "providerField modelField";
+  const label = document.createElement("label");
+  label.textContent = "Model";
+  modelInput.id = modelListId + "-input";
+  label.htmlFor = modelInput.id;
+  modelField.append(label, modelWrap, modelList, modelStatus, imageSupport);
+  modelField.addEventListener("focusout", event => {
+    if (!modelField.contains(event.relatedTarget)) closeList();
+  });
   grid.append(modelField);
   updateImageSupport();
-  editor.append(editorTitle, grid, modelList, modelStatus);
+  editor.append(editorTitle, grid);
   row.append(header, editor);
   return row;
 }
