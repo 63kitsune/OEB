@@ -24,6 +24,9 @@ browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
       break;
     case "SEB_APPLY_PRESENTATION":
       applyPresentation(request.settings || {});
+      if (request.settings?.fullscreenOnReload && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
       sendResponse({ ok: true });
       break;
     case "SEB_UNLOAD_PRESENTATION":

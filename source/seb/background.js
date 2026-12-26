@@ -311,7 +311,14 @@ async function handleMessage(request, sender) {
     case "SEB_PAGE_READY":
       if (presentationTabs.has(sender.tab?.id) && (await loadSettings()).fullscreenOnReload
           && Number.isInteger(sender.tab?.windowId)) {
-        await browser.windows.update(sender.tab.windowId, { state: "fullscreen" }).catch(() => {});
+        try {
+          const win = await browser.windows.get(sender.tab.windowId);
+          if (win?.state !== "fullscreen") {
+            await browser.windows.update(sender.tab.windowId, { state: "fullscreen" });
+          }
+        } catch {
+          // Fallback: ignore if the window manager blocks programmatic fullscreen.
+        }
       }
       return { ok: true };
     case "SEB_TRANSITION_FINISHED":

@@ -5,7 +5,7 @@ import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {askWithFallback} from '../source/assistant/providers.js';
+import {askWithFallback, PROVIDERS, validateProviderAccount} from '../source/assistant/providers.js';
 
 const statements = [
   'Closed questions allow for the error-free measurement of knowledge and competencies',
@@ -226,4 +226,11 @@ test('drag matching immediately mirrors saved selections and keeps reusable choi
   assert.deepEqual(result.values,['3','4','1','2']);
   assert.deepEqual(result.targets,values);
   assert.equal(result.bank,4);
+});
+
+test('xAI and Ollama providers are registered and validate cleanly', () => {
+  assert.equal(PROVIDERS.xai.baseUrl, 'https://api.x.ai/v1');
+  assert.equal(PROVIDERS.ollama.baseUrl, 'http://localhost:11434/v1');
+  assert.doesNotThrow(() => validateProviderAccount({ provider: 'xai', apiKey: 'xai-test', model: 'grok-3-mini' }));
+  assert.doesNotThrow(() => validateProviderAccount({ provider: 'ollama', apiKey: '', model: 'llama3.2' }));
 });

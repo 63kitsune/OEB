@@ -56,6 +56,21 @@ export const PROVIDERS = Object.freeze({
     keyPlaceholder: "csk-…",
     modelPlaceholder: "llama-3.3-70b"
   },
+  xai: {
+    name: "xAI (Grok)",
+    kind: "openai",
+    baseUrl: "https://api.x.ai/v1",
+    keyPlaceholder: "xai-…",
+    modelPlaceholder: "grok-3-mini"
+  },
+  ollama: {
+    name: "Ollama (Local)",
+    kind: "openai",
+    baseUrl: "http://localhost:11434/v1",
+    keyPlaceholder: "Optional API key",
+    modelPlaceholder: "llama3.2",
+    apiKeyOptional: true
+  },
   custom: {
     name: "Custom OpenAI-compatible",
     kind: "openai",
@@ -130,6 +145,7 @@ export function modelImageCapability(account, modelId = account.model, metadata)
     case "mistral": return /pixtral|vision|mistral-small-(3\.1|3\.2|latest)/.test(model) ? true : null;
     case "together": return /vision|(?:^|[-/])vl(?:[-/]|$)|llava|qwen.*vl|scout|maverick/.test(model) ? true : null;
     case "cerebras": return false;
+    case "xai": return /vision|grok-2-vision|grok-4/.test(model) ? true : null;
     default: return null;
   }
 }
